@@ -136,8 +136,10 @@ windows-c-drive-cleanup/
 │   ├── cleanup-playbook.md     cache-vs-data knowledge and pitfalls
 │   └── report-template.md      report skeleton (Chinese example)
 ├── docs/
-│   ├── manual-verification.md  human verification runbook
-│   └── case-study.md           anonymised reference run
+│   ├── manual-verification.md        human verification runbook
+│   ├── manual-verification.zh-CN.md  Chinese verification runbook
+│   ├── case-study.md                 anonymised reference run
+│   └── case-study.zh-CN.md           Chinese case study
 ├── README.md
 ├── README.zh-CN.md             Chinese README
 ├── CONTRIBUTING.md

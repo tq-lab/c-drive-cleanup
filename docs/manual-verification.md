@@ -1,5 +1,7 @@
 # Manual verification
 
+**English** | [简体中文](manual-verification.zh-CN.md)
+
 This project deliberately has **no automated test suite and no CI workflow**. The
 scripts can recursively delete files and switch directory junctions, so a maintainer
 checks changes by hand in a disposable Windows test account or VM before releasing.

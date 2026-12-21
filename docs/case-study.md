@@ -1,5 +1,7 @@
 # Case study: one Windows 11 C: cleanup
 
+**English** | [简体中文](case-study.zh-CN.md)
+
 This is the anonymised run that motivated the skill. Capacity values use the
 Windows/WizTree 1024-based display. Paths use environment-variable patterns rather
 than a real user name. The figures are observations from one machine, not guarantees.

@@ -100,10 +100,10 @@ WizTree 的快速扫描会读取 NTFS 的 MFT，需要管理员权限。在促�
 
 本项目有意**不包含自动化测试套件，也不包含 CI 工作流**。递归删除和目录联接切换属于
 高风险操作，因此每次修改都由维护者在可丢弃的 Windows 测试账户中按清单人工验证后再
-发布。人工验证清单见 [`docs/manual-verification.md`](docs/manual-verification.md)，
+发布。人工验证清单见 [`docs/manual-verification.zh-CN.md`](docs/manual-verification.zh-CN.md)，
 涵盖 UAC 接受与拒绝、清理安全边界、迁移恢复、链接保留以及最终操作者复核。
 
-这次真实清理的匿名完整记录见 [`docs/case-study.md`](docs/case-study.md)，用于说明设计
+这次真实清理的匿名完整记录见 [`docs/case-study.zh-CN.md`](docs/case-study.zh-CN.md)，用于说明设计
 依据，不代表任何机器都能达到同样的节省量。
 
 ## 仓库结构
@@ -120,8 +120,10 @@ windows-c-drive-cleanup/
 │   ├── cleanup-playbook.md     缓存与数据判断、占用与迁移注意事项
 │   └── report-template.md      报告模板（中文示例）
 ├── docs/
-│   ├── manual-verification.md  人工验证手册
-│   └── case-study.md           匿名参考案例
+│   ├── manual-verification.md        英文人工验证手册
+│   ├── manual-verification.zh-CN.md  中文人工验证手册
+│   ├── case-study.md                 英文参考案例
+│   └── case-study.zh-CN.md           中文参考案例
 ├── README.md                   英文 README
 ├── README.zh-CN.md             中文 README
 ├── CONTRIBUTING.md
@@ -154,7 +156,7 @@ windows-c-drive-cleanup/
 
 提交 Pull Request 前请先阅读 [`CONTRIBUTING.md`](CONTRIBUTING.md)。简要来说：必须保留
 确认门槛和“WizTree 仅管理员”规则，使用可丢弃的测试夹具，不要附带真实扫描 CSV 或
-日志，并按照[人工验证手册](docs/manual-verification.md)完成相关检查。
+日志，并按照[人工验证手册](docs/manual-verification.zh-CN.md)完成相关检查。
 
 如果发现可绕过安全限制、导致误删或提权问题，请按 [`SECURITY.md`](SECURITY.md) 私下
 报告。不要在公开 issue 中粘贴真实路径或报告。
