@@ -30,6 +30,8 @@ All notable changes to this project are documented here. The format follows
 - Chinese translations of both documents in `docs/`
   (`manual-verification.zh-CN.md`, `case-study.zh-CN.md`), with language links in each
   English document.
+- Chinese translations of `CONTRIBUTING.md` and `SECURITY.md`, linked from their
+  English versions and the Chinese README.
 - README, MIT License, contributing guide, security policy and this changelog.
 
 ### Fixed before first release

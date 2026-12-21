@@ -1,5 +1,7 @@
 # Security Policy
 
+**English** | [简体中文](SECURITY.zh-CN.md)
+
 ## Supported versions
 
 Security fixes target the latest `0.1.x` release. If a fixed release is made, its

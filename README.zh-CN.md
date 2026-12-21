@@ -127,7 +127,9 @@ windows-c-drive-cleanup/
 ├── README.md                   英文 README
 ├── README.zh-CN.md             中文 README
 ├── CONTRIBUTING.md
+├── CONTRIBUTING.zh-CN.md       中文贡献指南
 ├── SECURITY.md
+├── SECURITY.zh-CN.md           中文安全策略
 ├── CHANGELOG.md
 ├── LICENSE
 ├── .gitignore
@@ -154,11 +156,11 @@ windows-c-drive-cleanup/
 
 ## 贡献与安全
 
-提交 Pull Request 前请先阅读 [`CONTRIBUTING.md`](CONTRIBUTING.md)。简要来说：必须保留
+提交 Pull Request 前请先阅读 [`CONTRIBUTING.zh-CN.md`](CONTRIBUTING.zh-CN.md)。简要来说：必须保留
 确认门槛和“WizTree 仅管理员”规则，使用可丢弃的测试夹具，不要附带真实扫描 CSV 或
 日志，并按照[人工验证手册](docs/manual-verification.zh-CN.md)完成相关检查。
 
-如果发现可绕过安全限制、导致误删或提权问题，请按 [`SECURITY.md`](SECURITY.md) 私下
+如果发现可绕过安全限制、导致误删或提权问题，请按 [`SECURITY.zh-CN.md`](SECURITY.zh-CN.md) 私下
 报告。不要在公开 issue 中粘贴真实路径或报告。
 
 ## 许可证

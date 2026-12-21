@@ -1,5 +1,7 @@
 # Contributing
 
+**English** | [简体中文](CONTRIBUTING.zh-CN.md)
+
 Thanks for helping improve Windows C-Drive Cleanup. The project touches destructive
 file operations, so correctness and conservative behaviour matter more than the
 number of features.
@@ -11,7 +13,7 @@ number of features.
 - Improve the cache-vs-data playbook with examples that are clearly labelled as
   approximations, not guarantees.
 - Improve the CSV analyser, cleanup guard rails or migration recovery.
-- Improve Windows compatibility (PowerShell 5.1/7, drive letters other than E:,
+- Improve Windows compatibility (PowerShell 5.1/7, non-C: drive letters,
   paths with spaces or non-ASCII characters) and documentation.
 
 Before writing code, open an issue describing the problem unless it is a trivial

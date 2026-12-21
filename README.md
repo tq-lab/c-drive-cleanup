@@ -143,7 +143,9 @@ windows-c-drive-cleanup/
 ├── README.md
 ├── README.zh-CN.md             Chinese README
 ├── CONTRIBUTING.md
+├── CONTRIBUTING.zh-CN.md       Chinese contributing guide
 ├── SECURITY.md
+├── SECURITY.zh-CN.md           Chinese security policy
 ├── CHANGELOG.md
 ├── LICENSE
 ├── .gitignore
