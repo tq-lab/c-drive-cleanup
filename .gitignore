@@ -1,0 +1,25 @@
+# Local dynamic files and scan artifacts
+__pycache__/
+*.py[cod]
+*.pyd
+*.log
+*.csv
+*.tsv
+*-log.json
+cleanup-log.json
+migration-log.json
+*.tmp
+*.bak
+
+# Local outputs, environments and editor state
+.venv/
+venv/
+.env
+.env.*
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+local-run/
+disk-cleanup/
