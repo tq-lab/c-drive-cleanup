@@ -1,5 +1,7 @@
 # Windows C-Drive Cleanup
 
+**English** | [简体中文](README.zh-CN.md)
+
 An open-source Agent Skill for safely auditing and reclaiming space on a Windows C:
 drive with **WizTree**. It guides an AI agent through an elevated scan, evidence-based
 diagnosis, explicit user approval, manifest-gated cleanup, resumable cache
@@ -137,6 +139,7 @@ windows-c-drive-cleanup/
 │   ├── manual-verification.md  human verification runbook
 │   └── case-study.md           anonymised reference run
 ├── README.md
+├── README.zh-CN.md             Chinese README
 ├── CONTRIBUTING.md
 ├── SECURITY.md
 ├── CHANGELOG.md

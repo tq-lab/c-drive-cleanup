@@ -26,6 +26,7 @@ All notable changes to this project are documented here. The format follows
 - `docs/case-study.md`: anonymised reference cleanup that informed the safeguards.
 - `docs/manual-verification.md`: human verification checklist. Automated tests and
   CI are intentionally omitted.
+- Chinese README (`README.zh-CN.md`) linked from the English README.
 - README, MIT License, contributing guide, security policy and this changelog.
 
 ### Fixed before first release
