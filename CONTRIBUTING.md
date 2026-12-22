@@ -78,7 +78,8 @@ Use paths such as `C:\Users\Alice\...` only as clearly fictional examples, and
 - [ ] No real scan data, logs, binaries, secrets or personal paths are included.
 - [ ] `SKILL.md` and `README.md` relative links still resolve.
 - [ ] `CHANGELOG.md` is updated for a user-visible change.
-- [ ] I agree that my contribution is licensed under the MIT License.
+- [ ] I agree that my contribution is licensed under the MIT + NO CLAUDE License
+      (MITNC-1.0).
 
 By contributing, you agree to follow basic respectful collaboration standards and not
 to submit material you do not have the right to license.

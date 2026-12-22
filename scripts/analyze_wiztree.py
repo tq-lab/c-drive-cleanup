@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 """Read a WizTree CSV export and print the handful of views needed for cleanup decisions.
 
 Works with WizTree 4.x CSV exports (UTF-8, localized column labels). It streams the

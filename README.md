@@ -2,7 +2,7 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-An open-source Agent Skill for safely auditing and reclaiming space on a Windows C:
+A source-available Agent Skill for safely auditing and reclaiming space on a Windows C:
 drive with **WizTree**. It guides an AI agent through an elevated scan, evidence-based
 diagnosis, explicit user approval, manifest-gated cleanup, resumable cache
 migrations, and a final report.
@@ -188,7 +188,11 @@ public issue.
 
 ## License
 
-[MIT](LICENSE) © 2026 windows-c-drive-cleanup contributors.
+Source-available under the [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE), SPDX
+identifier `LicenseRef-MITNC-1.0`. Copyright © 2025-2026 OpenAgents, Inc.
+
+This is not the standard MIT license; read [LICENSE](LICENSE) for the full terms,
+including the excluded-party restrictions.
 
 WizTree is a trademark/product of its respective owner and is not included in this
 repository. Use of this skill and any deletion or migration is at your own risk;

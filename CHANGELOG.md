@@ -32,7 +32,14 @@ All notable changes to this project are documented here. The format follows
   English document.
 - Chinese translations of `CONTRIBUTING.md` and `SECURITY.md`, linked from their
   English versions and the Chinese README.
-- README, MIT License, contributing guide, security policy and this changelog.
+- README, MIT + NO CLAUDE License (MITNC-1.0), contributing guide, security policy and
+  this changelog.
+
+### Changed
+
+- Updated all license references to the MIT + NO CLAUDE License (MITNC-1.0): README
+  and Chinese README, contributing checklists, script SPDX headers, copyright notice
+  and this changelog.
 
 ### Fixed before first release
 

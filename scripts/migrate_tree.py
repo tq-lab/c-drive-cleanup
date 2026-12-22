@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 """Move a cache/tool directory to another drive, then keep its original path via a junction.
 
 Default mode is a DRY RUN. Execution requires --execute after explicit user approval.

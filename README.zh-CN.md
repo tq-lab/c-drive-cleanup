@@ -2,7 +2,7 @@
 
 **简体中文** | [English](README.md)
 
-一个开源的 Agent Skill，使用 **WizTree** 安全地审计并回收 Windows C 盘空间。它会引导
+一个源代码公开的 Agent Skill，使用 **WizTree** 安全地审计并回收 Windows C 盘空间。它会引导
 AI agent 完成管理员权限扫描、基于证据的诊断、明确征求用户同意、按清单执行的清理、
 可恢复的缓存迁移，以及最终的清理报告。
 
@@ -165,7 +165,10 @@ windows-c-drive-cleanup/
 
 ## 许可证
 
-[MIT](LICENSE) © 2026 windows-c-drive-cleanup contributors。
+本项目以 [MIT + NO CLAUDE License (MITNC-1.0)](LICENSE) 许可证源代码公开，SPDX
+标识符为 `LicenseRef-MITNC-1.0`。版权 © 2025-2026 OpenAgents, Inc.
+
+这不是标准 MIT 许可证；完整条款（包括对特定排除方的限制）见 [LICENSE](LICENSE)。
 
 WizTree 是其各自所有者的商标/产品，不包含在本仓库中。使用本 skill 进行的任何删除或
 迁移风险自负；请对重要数据保留备份。

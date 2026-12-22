@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 """Safely execute an explicitly approved cleanup manifest.
 
 Default mode is a DRY RUN: it validates paths and measures them but deletes nothing.

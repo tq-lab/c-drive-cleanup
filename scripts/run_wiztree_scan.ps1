@@ -1,4 +1,4 @@
-# SPDX-License-Identifier: MIT
+# SPDX-License-Identifier: LicenseRef-MITNC-1.0
 <#
 .SYNOPSIS
 Run a WizTree file-tree scan with Administrator rights and export its CSV report.
