@@ -9,10 +9,11 @@ All notable changes to this project are documented here. The format follows
 ### Added
 
 - Initial public Agent Skill for Windows C: drive cleanup.
-- `ntfs_mft_scan.py`: bundled read-only Python NTFS `$MFT` scanner. It reads the
-  volume through Windows APIs (`ctypes`), parses MFT records, `$STANDARD_INFORMATION`,
-  `$FILE_NAME`, `$DATA`, `$ATTRIBUTE_LIST`, extension records and named data streams,
-  and writes an inventory CSV plus a JSON summary.
+- `treemap_scan.py`: Administrator-only adapter around the pinned `treemap-cli==0.1.0`
+  Rust extension (MIT). It forces MFT scanning, writes the CSV via `to_csv()` and
+  records method/version/timing/error totals in a JSON summary and log.
+- `requirements.txt`: pins the prebuilt `treemap-cli==0.1.0` wheel (no Rust compiler
+  needed and no binary is committed).
 - `run_ntfs_scan.ps1`: Administrator-only launcher for the scanner using
   `Start-Process -Verb RunAs`; direct non-elevated execution is refused and there is
   no silent fallback.
@@ -28,8 +29,8 @@ All notable changes to this project are documented here. The format follows
   migration notes.
 - `references/report-template.md`: report skeleton for before/after measurements and
   disclosure of partial/locked items.
-- `docs/case-study.md`: anonymised reference cleanup and validation of the bundled
-  MFT scanner.
+- `docs/case-study.md`: anonymised reference cleanup and validation of the
+  treemap-cli-backed MFT scanner.
 - `docs/manual-verification.md`: manual verification checklist. Automated tests and
   CI are intentionally omitted.
 - Chinese README (`README.zh-CN.md`) linked from the English README.
@@ -43,12 +44,15 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 
-- The scanner is now built in; an external disk-analysis program is no longer
-  required. Documentation, script names, sample commands and the case study now
-  describe the Python NTFS scanner and its Administrator/UAC requirement.
-- Scanner validation: root allocated space matched an independent baseline within
-  0.0014%; top-60 allocated directory paths matched 60/60. Hard-link alias counting
-  and per-directory attribution differ as documented in the case study.
+- The scanner uses the prebuilt `treemap-cli==0.1.0` Rust extension instead of the
+  earlier pure-Python MFT parser. On the reference C: the new scan took 4.73 s and
+  CSV export took 4.71 s (437 MB), versus roughly 57 s for the earlier implementation.
+- Allocation semantics now include directory index blocks (`$INDEX_ALLOCATION`). Hard
+  links are counted once for allocation; duplicate alias rows have zero size and
+  allocation, while the file-entry count includes the aliases. The case study and
+  manual checks document these definitions.
+- Documentation and manual verification now describe the pip-installed dependency,
+  the treemap-cli-backed adapter, and updated CSV columns.
 - Updated all license references to the MIT + NO CLAUDE License (MITNC-1.0): README
   and Chinese README, contributing checklists, script SPDX headers, copyright notice
   and this changelog.

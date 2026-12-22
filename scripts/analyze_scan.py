@@ -2,9 +2,9 @@
 # SPDX-License-Identifier: LicenseRef-MITNC-1.0
 """Read an NTFS scan CSV and print the views needed for cleanup decisions.
 
-Works with CSV files produced by ``ntfs_mft_scan.py`` (UTF-8, English or inherited
-localized headers). It streams the file so multi-million-row C: reports do not need
-to fit in memory.
+Works with CSV files produced by treemap-cli's ``Scan.to_csv`` (and the project's
+``treemap_scan.py`` adapter), using UTF-8 English or inherited localized headers.
+It streams the file so multi-million-row C: reports do not need to fit in memory.
 
 Examples (PowerShell):
   python analyze_scan.py C_before.csv --summary --top-files 25 --ext
@@ -94,7 +94,7 @@ def main() -> int:
     except Exception:
         pass
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("csv", help="CSV exported by ntfs_mft_scan.py")
+    ap.add_argument("csv", help="CSV exported by scripts/treemap_scan.py (treemap-cli)")
     ap.add_argument("--summary", action="store_true", help="show root totals and immediate children")
     ap.add_argument("--children", action="append", default=[], metavar="DIR", help="list immediate children of this directory (repeatable)")
     ap.add_argument("--child-top", type=int, default=30, help="number of children to show per directory (default: 30)")
@@ -191,7 +191,7 @@ def main() -> int:
         print(f"{'Logical':>13} {'Allocated':>13} {'Files':>10}  Extension")
         for ext, (logical, allocated, count) in sorted(ext_stats.items(), key=lambda kv: kv[1][0], reverse=True)[: args.ext_top]:
             print(f"{fmt_bytes(logical):>13} {fmt_bytes(allocated):>13} {count:>10,}  {ext}")
-        print("* Allocated uses one allocation per file record; hard-linked names are not duplicated.")
+        print("* Hard-link copies carry zero allocation; each allocation is counted once.")
 
     return 0
 

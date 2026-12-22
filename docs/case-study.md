@@ -105,34 +105,37 @@ Things that mattered:
 - Work was judged by both its item logs and `Get-PSDrive`; the pre/post numbers are
   reported with their measurement times, not as a single conflated "freed" number.
 
-## Validation of the bundled Python MFT scanner
+## Validation of the bundled scanner (`treemap-cli`)
 
-The project now ships its own read-only scanner (`ntfs_mft_scan.py`). It was validated
-on the same C: volume after the cleanup and compared with an independent baseline
-measurement taken immediately afterwards.
+The first implementation was a pure-Python read-only MFT parser. It scanned the same
+C: volume in about 35 s and wrote a 400 MB CSV in about 19 s (roughly 57 s total).
+After benchmarking alternatives, the project replaced it with a small adapter around
+**treemap-cli 0.1.0**, a prebuilt Rust extension under the MIT License. The dependency
+is pinned in `requirements.txt`; no Rust compiler is required on the user's machine.
 
-- The scanner parsed 3,827,456 MFT slots covering the whole MFT (3.92 GB of MFT data).
-  It produced **2,052,645 file records** and **543,172 directory records**.
-- Its root **AllocatedSize** was 270,716,796,928 bytes. The baseline reported
-  270,720,602,112 bytes: a difference of **-3,805,184 bytes (-0.0014%)**. All top-level
-  directories matched within about 57 MiB and the top 60 allocated directory paths
-  overlapped **60/60**.
-- On the test machine the scan took about 35 s, directory roll-up about 3 s, and CSV
-  writing about 19 s (about **57 s total**). The earlier native scanner took about 41 s
-  for its CSV.
-- The baseline reported **2,135,435 files** and a logical total of 286.04 GB; this
-  scanner reports 2,052,645 file records and 268.06 GB of logical size. The difference
-  is mainly hard-link aliases: the baseline lists more names for the same physical
-  record, while this scanner emits one primary path per record and counts allocated
-  space once. It also explains why per-directory attribution differs in a few
-  hard-link-heavy Windows directories (`WinSxS` vs `System32`/`DriverStore`) even
-  though the total is correct.
-- The scanner parses `$ATTRIBUTE_LIST` extension records (including extra `$DATA`
-  extents and `$FILE_NAME` in extension records), named `$DATA` streams such as
-  `$UsnJrnl:$J`, and applies NTFS update-sequence fixups. The final validation reported
-  zero parse errors and zero unresolved/orphan directory records. Four metadata-style
-  records had no name or data; they are reported as `unresolved_nameless_records` and
-  are not counted as files.
+Validation on the C: volume after the cleanup:
+
+- `method="mft"`, `hardlinks="once"`, **0 errors**. The integrated scan took **4.73 s**
+  and covered **2,138,060 file entries** plus **543,312 directories** (2,681,373 nodes).
+- `to_csv()` wrote 437.4 MB in **4.71 s**. Peak working set in the benchmark run was
+  about **1.40 GB** (about 339 MB remained after the scan). Total scan + export was
+  therefore about **9.5 s**, roughly 6x faster than the pure-Python implementation.
+- Root allocated space was **272,517,689,344 bytes (253.80 GiB)** and logical size was
+  **268,644,542,343 bytes (250.19 GiB)**. The previous pure-Python snapshot reported
+  270,759,600,128 bytes allocated. The new total is about **1.76 GB (0.65%) higher**.
+  treemap-cli includes directory index blocks (`$INDEX_ALLOCATION`), which the Python
+  prototype did not; these numbers also come from scans taken at different times, so
+  compare them as reference results using different definitions, not as an error bound.
+- The new file-entry count is 84,983 higher than the previous 2,053,077. treemap-cli
+  includes hard-link alias paths as rows; duplicate aliases carry zero size and
+  allocation, so totals are not double-counted. Use the same counting rule when
+  comparing tools. The logical totals differed by only about 0.20% across the two
+  snapshots.
+- The existing `analyze_scan.py` reads treemap-cli's CSV unchanged (`File Name, Size,
+  Allocated, Modified, Attributes, Files, Folders`). It has no capacity columns, so
+  read free/used space separately with `Get-PSDrive C`.
+- `treemap-cli` is a young 0.1.0 dependency. Pin the version, review upgrades and
+  rerun this validation before changing it.
 
 The scripts in this repository encode these lessons. The actual scan CSVs and cleanup
 logs stayed on the operator's machine and are not part of this project.

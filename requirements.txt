@@ -1,0 +1,3 @@
+# Runtime dependency of scripts/run_ntfs_scan.ps1 / scripts/treemap_scan.py.
+# A prebuilt Windows wheel is published; no Rust toolchain is needed.
+treemap-cli==0.1.0

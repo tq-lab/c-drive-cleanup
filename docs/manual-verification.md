@@ -17,33 +17,42 @@ A release is ready when the relevant checks below pass by inspection.
       and a meaningful `description`.
 - [ ] Every relative link in `SKILL.md` and `README.md` points to a real file.
 - [ ] The repository contains no real `*.csv` scan, cleanup log, username/email,
-      machine-specific path, secret, third-party scanner binary or copied vendor docs.
+      machine-specific path, secret, or copied vendor docs. The only third-party
+      runtime dependency is the pinned `treemap-cli` wheel in `requirements.txt`;
+      no wheel is committed to the repository.
 - [ ] No `tests/` or CI workflow is required for a release. Do not add one as a
       surprise; validation is a human runbook.
 - [ ] `CHANGELOG.md`, version references and `LICENSE` are present and consistent.
 - [ ] Both examples using an offload drive make clear that the drive letter is an
       example and the C: paths must be replaced with the real user's paths.
 - [ ] The README still states the major limitations: Windows/local NTFS only, admin UAC
-      is required for the scanner, destructive actions need approval, and the
-      hard-link/logical-size caveats are documented.
+      is required for the scanner, the pinned third-party `treemap-cli` dependency is
+      required, destructive actions need approval, and the hard-link and
+      directory-index-block allocation caveats are documented.
 
 ## 2. Scanner elevation checks
 
 Use a disposable Windows VM or a disposable NTFS data volume where UAC can be accepted
 and declined. Do not use a real profile or real files as the scan fixture.
 
+- [ ] Install the requirement with the same interpreter the launcher will use:
+      `python -m pip install -r <repo>\requirements.txt`; confirm the install reports
+      `treemap-cli==0.1.0` and needs no Rust compiler.
 - [ ] From PowerShell, run `run_ntfs_scan.ps1 -Drive C: -OutFile <new.csv> -DryRun`. It
       prints `WOULD RUN AS ADMIN` and a Python scanner command; it starts no scan.
 - [ ] Run the launcher on the disposable NTFS volume (for example `-Drive D:` on a VM
       test disk). Tell the user a UAC prompt appears, click **Yes**, and confirm:
       exit code 0; a non-empty CSV, `.summary.json` and `.log` exist; the printed
-      Files/Folders/AllocatedBytes are plausible.
+      Library shows `treemap-cli 0.1.0`, ScanMethod is `mft`, ScanErrors is 0, and the
+      Files/Folders/AllocatedBytes values are plausible.
 - [ ] Run again to an existing output path: the launcher refuses to overwrite it.
 - [ ] Decline UAC (click No). The launcher must stop with an error; check the console
       and confirm no non-admin scan starts and no output files are produced.
-- [ ] In a new non-elevated PowerShell, run `python ntfs_mft_scan.py --drive D:
+- [ ] In a new non-elevated PowerShell, run `python treemap_scan.py --drive D:
       --csv <new.csv> --log <new.log>`. Confirm it prints the Administrator-required
       message, exits with code 3 and produces no CSV.
+- [ ] With `treemap-cli` unavailable to a test interpreter, confirm `treemap_scan.py`
+      exits with code 4 and a clear `pip install -r ...requirements.txt` hint.
 - [ ] Confirm the source volume's fixture files are unchanged after scanning.
 
 ## 3. CSV analyser spot checks
@@ -52,17 +61,23 @@ and declined. Do not use a real profile or real files as the scan fixture.
       sorted by allocated size. Sanity-check two fixture folder sizes against Explorer
       or PowerShell; remember Explorer reports logical size while the ranking uses
       allocated space.
+- [ ] The CSV header is `File Name,Size,Allocated,Modified,Attributes,Files,Folders`.
+      `Get-PSDrive` is used separately for free space because the treemap-cli CSV has
+      no capacity columns.
 - [ ] `--children` on a folder shows only immediate children and the hidden-entry
       note when `--child-top` is small.
 - [ ] `--prefix` plus `--top-files` lists only files below that folder.
-- [ ] `--ext` shows an `Allocated` column and the note that one allocation is used per
-      file record. A fixture with a known hard link is counted once, not once per name.
+- [ ] `--ext` shows an `Allocated` column and the note that hard-link copies carry
+      zero allocation. A fixture with a known hard link appears as multiple rows, but
+      only one allocation; duplicate rows have zero size and allocation.
 - [ ] A directory junction is not traversed as if it were a real child: the junction
       target is counted once under its actual MFT parent path, not duplicated through
       the link path.
 - [ ] If a fixture has data split across `$ATTRIBUTE_LIST` extension records (for
       example a large, heavily fragmented file), the summary's allocated total still
       includes all extents; a multi-GB file may simply appear once with its total.
+- [ ] Directory `Allocated` totals include directory index blocks; a folder with many
+      index entries may therefore be slightly larger than the sum of its file rows.
 
 ## 4. Cleanup helper checks
 

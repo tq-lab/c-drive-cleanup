@@ -6,31 +6,32 @@ moves happen only after the user explicitly approves the exact targets.**
 
 ## 1. Reading the scanner's CSV output correctly
 
-- `run_ntfs_scan.ps1` launches `ntfs_mft_scan.py` elevated via UAC. Raw-volume access
-  requires an Administrator token, and the scanner exits with code 3 if it is not
-  elevated. There is no non-admin fallback; if the user declines UAC, stop and ask.
-- The scanner reads a local NTFS volume by drive letter. Its CSV columns are `Path`,
-  `LogicalSize`, `AllocatedSize`, `Modified`, `Attributes`, `Files`, `Folders`,
-  `DriveCapacity`, `FreeBytes`, `UsedBytes`, `ReservedBytes`. Folder names end with
-  `\`; folder rows carry recursive totals. The `.summary.json` records parse errors,
-  MFT runs, extension records and tree roll-up anomalies.
-- `AllocatedSize` includes allocated clusters from all `$DATA` streams of a record,
-  including named streams such as `$UsnJrnl:$J`. `LogicalSize` is the unnamed stream's
-  size for that record. One primary path is emitted per MFT record and its allocation
-  is counted once: hard-link alias paths are not listed separately. File counts and
-  logical totals can therefore be lower than tools that enumerate every alias, and
-  per-directory attribution for hard-link-heavy trees can differ even when the grand
-  total is right. Use allocated totals and validated whole-volume totals for ranking.
-- The scanner handles `$ATTRIBUTE_LIST` extension records (extra `$DATA` extents and
-  `$FILE_NAME` stored outside the base record), named `$DATA` streams and reparse
-  records. Check the summary's `parse_errors`, `unresolved_dirs`,
-  `unresolved_nameless_records` and `orphan_dirs`; investigate before trusting totals.
+- `run_ntfs_scan.ps1` launches `treemap_scan.py` (backed by the pinned `treemap-cli`
+  Rust extension) elevated via UAC. Install `requirements.txt` with the same Python
+  interpreter first. Raw-volume access requires an Administrator token, and the
+  adapter exits with code 3 if it is not elevated and code 4 if the dependency is
+  missing. It forces `method="mft"`; there is no non-admin fallback. If the user
+  declines UAC, stop and ask.
+- The scanner reads a local NTFS volume by drive letter. Its CSV columns are `File
+  Name`, `Size`, `Allocated`, `Modified`, `Attributes`, `Files`, `Folders`. Folder
+  names end with `\`; folder rows carry recursive totals. There are no capacity
+  columns: read free/used space separately with `Get-PSDrive C`. The `.summary.json`
+  records `method`, `hardlinks`, scan/CSV seconds, `scan_errors` and root totals.
+- `Allocated` includes allocated clusters from all `$DATA` streams (named and
+  compressed streams included) and directory index blocks (`$INDEX_ALLOCATION`).
+  `Size` is the unnamed stream's logical size. Hard links are counted once for
+  allocation (`hardlinks="once"`): duplicate alias rows carry zero size and zero
+  allocation, while the `Files` count includes them. Tools that omit index blocks or
+  do not list alias rows will report different totals; compare definitions before
+  declaring a discrepancy. Use allocated totals for ranking.
+- The backend merges `$ATTRIBUTE_LIST` extension records and named streams. Check
+  `summary.stats.scan_errors`; investigate a nonzero value before trusting totals.
 - Junctions/reparse points are not traversed via directory walking; every file is
   placed by its actual MFT parent. After moving a cache to another drive, the original
   C: path still works through a junction, while the scan counts the target once.
-- Capacity fields are in bytes. The gap between scanned allocations and actual used
-  space after an Administrator scan includes NTFS metadata (`$MFT`, `$LogFile`,
-  `$Bitmap`, ...) and `RESERVEDSPACE`; do not call it deleted data.
+- `Get-PSDrive` reports bytes. The gap between scanned allocations and actual used space
+  includes NTFS metadata (`$MFT`, `$LogFile`, `$Bitmap`, ...) and reserved space; do
+  not call it deleted data.
 - Free space is a moving target. Other processes or Windows can free/consume space
   while you work. Always note when the baseline was taken, record the same metric
   before/after, and never attribute another process's cleanup to your script.
@@ -178,7 +179,8 @@ moves happen only after the user explicitly approves the exact targets.**
 Before any delete/move:
 
 - [ ] Scan report came from `run_ntfs_scan.ps1` with a successful elevated exit, and
-      the `.summary.json` has no unexplained parse errors or unresolved records.
+      the `.summary.json` has `method="mft"` and `scan_errors=0` (investigate anything
+      else before relying on the totals).
 - [ ] Exact paths are listed (no wildcards); each lies under a specific allowed root.
 - [ ] The user saw itemized paths/categories and consequences and said yes; their
       answer is recorded in `approval.summary`; `confirmed` is true only now.

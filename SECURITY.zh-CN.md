@@ -32,7 +32,8 @@ advisory）。如果那里未启用私密报告，请通过仓库所有者的 Gi
 
 属于范围：
 
-- 绕过 `run_ntfs_scan.ps1` 的提权要求，或 `ntfs_mft_scan.py` 的只读/提权边界；
+- 绕过 `run_ntfs_scan.ps1` 的提权要求，或 `treemap_scan.py` 的只读/提权和强制 MFT
+  边界；
 - 绕过 `run_cleanup.py` 的允许根目录、通配符、路径重叠、确认或重解析点检查；
 - `migrate_tree.py` 切换到错误目录、穿透目录联接删除，或在验证目标前移除原始副本；
 - 脚本发起网络访问、遥测或意外的提权；

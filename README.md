@@ -3,9 +3,10 @@
 **English** | [简体中文](README.zh-CN.md)
 
 A source-available Agent Skill for safely auditing and reclaiming space on a Windows C:
-drive with a **bundled, read-only NTFS `$MFT` scanner**. It guides an AI agent through
-an elevated scan, evidence-based diagnosis, explicit user approval, manifest-gated
-cleanup, resumable cache migrations, and a final report.
+drive with a **fast read-only NTFS `$MFT` scanner** backed by the prebuilt
+[`treemap-cli`](https://pypi.org/project/treemap-cli/) extension. It guides an AI agent
+through an elevated scan, evidence-based diagnosis, explicit user approval,
+manifest-gated cleanup, resumable cache migrations, and a final report.
 
 It is for the common case where `C:\Users\<you>\AppData\Local`, developer caches or
 `%USERPROFILE%\.cache` have grown to tens of gigabytes, but indiscriminately deleting
@@ -13,8 +14,9 @@ folders is not acceptable.
 
 ## What it does
 
-- **Built-in NTFS scanner** — pure Python reads the Master File Table after elevation,
-  with no external disk-analysis tool and no driver to install.
+- **Native-speed NTFS scanner** — a small bundled adapter calls `treemap-cli`'s Rust
+  extension to read the Master File Table directly after elevation. It scans a
+  2.1-million-file reference C: volume in a few seconds.
 - **Top-down analysis** — a streaming CSV analyser ranks directories by allocated
   space and drills into children, big files and extensions.
 - **Approval gate** — the agent itemises exact paths, sizes and consequences, waits
@@ -38,11 +40,11 @@ usually a cache and what is user or system data.
 
 - Windows 10/11 x64 on a local **NTFS** volume
 - Windows PowerShell 5.1 or newer (PowerShell 7 recommended)
-- Python 3.10 or newer (standard library only; no pip packages)
+- Python 3.10 or newer and the pinned `treemap-cli==0.1.0` wheel (installed with
+  `pip`; no Rust compiler is needed)
 - Administrator access via UAC for the read-only scan
-- A non-C: drive with enough free space for the scan CSV (often ~400 MB) and any
+- A non-C: drive with enough free space for the scan CSV (often 400-450 MB) and any
   relocation targets
-- No third-party scanner is required
 
 ## Install
 
@@ -56,8 +58,15 @@ git clone <this-repository-url> $skill
 ```
 
 If your agent uses a different skills directory, clone or copy the folder there.
-Restart or refresh the agent's skill list if it was already running. No installer,
-package build, or service is needed.
+Then install the pinned scanner wheel into the same Python interpreter the launcher
+will use (`python.exe` on PATH, or pass `-PythonPath` to the launcher):
+
+```powershell
+python -m pip install -r "$skill\requirements.txt"
+```
+
+Restart or refresh the agent's skill list if it was already running. No package build
+or service is needed.
 
 ## Quick start
 
@@ -68,6 +77,7 @@ Replace the example paths with the real locations on your machine. `D:` below me
 $skill = "$env:USERPROFILE\.agents\skills\windows-c-drive-cleanup"
 $work  = 'D:\disk-cleanup\run1'
 New-Item -ItemType Directory -Path $work -Force | Out-Null
+python -m pip install -r "$skill\requirements.txt"
 
 & "$skill\scripts\run_ntfs_scan.ps1" -Drive 'C:' -OutFile "$work\C_before.csv"
 python "$skill\scripts\analyze_scan.py" "$work\C_before.csv" `
@@ -99,36 +109,41 @@ The launcher finds `python.exe` on `PATH`; if needed, pass `-PythonPath` to a Py
 
 ## How the NTFS scanner works
 
-`scripts/run_ntfs_scan.ps1` launches `scripts/ntfs_mft_scan.py` with
-`Start-Process -Verb RunAs`. The scanner opens `\\.\C:` read-only, asks Windows for
-the NTFS volume layout, follows the `$MFT` data runs, applies the NTFS update-sequence
-fixups, and parses `$STANDARD_INFORMATION`, `$FILE_NAME`, `$DATA`,
-`$ATTRIBUTE_LIST`, extension records and named data streams. It then resolves the
-parent directory tree and rolls file allocations up into directory totals.
+`scripts/run_ntfs_scan.ps1` launches `scripts/treemap_scan.py` with
+`Start-Process -Verb RunAs`. The adapter calls `treemap-cli`'s
+`scan(path, method="mft")`; that Rust extension reads `\\.\C:` through Windows APIs,
+follows and parses the Master File Table, merges extension records, rolls directory
+totals up from the parent tree, and exports the tree with `scan.to_csv()`.
+
+`requirements.txt` pins the prebuilt `treemap-cli==0.1.0` wheel. It is MIT-licensed
+third-party software and is not vendored in this repository.
 
 Administrator access is required to open the raw volume and read the MFT. If UAC is
-declined the launcher stops; the Python process also exits with code 3 if its token is
-not elevated. There is no slow non-admin fallback.
+declined the launcher stops; the adapter also exits with code 3 if its token is not
+elevated. It forces `method="mft"` and rejects any unexpected fallback. There is no
+slow non-admin fallback.
 
-On the reference machine the scanner processed 3,827,456 MFT slots (2.05 million file
-records) in about 35 s, built directory totals in about 3 s, and wrote a roughly
-400 MB CSV in about 19 s. That is comparable to native disk-analysis tools and much
-faster than walking every directory through the Win32 API.
+On the reference machine the scan itself took **4.7 s** for 2,138,060 file entries and
+543,312 directories; `to_csv()` wrote a 437 MB file in **4.7 s**. Peak working set was
+about 1.4 GB and the scan reported 0 errors. The earlier pure-Python implementation
+took about 57 s end-to-end, so this is roughly a 6x improvement.
 
 ### Accuracy notes
 
-- **AllocatedSize** includes allocated clusters from all `$DATA` streams of a file
-  record, including named streams.
-- **LogicalSize** is the unnamed data stream's size for that file record.
-- The scanner emits one primary path per file record and counts its allocation once.
-  Hard-link alias paths are not listed separately, so file counts and the logical
-  total can be lower than tools that enumerate every hard-link name. Hard-link-heavy
-  directories (`WinSxS`, `System32`) may show different per-directory attribution even
-  though the allocated total is correct.
-- On validation against an independent baseline, the total allocated space matched
-  within **0.002%**, every top-level directory matched within about 60 MiB, and the
-  top 60 allocated directories all appeared on the same path. Details and caveats are
-  in [`docs/case-study.md`](docs/case-study.md).
+- **Allocated** includes allocated clusters from all `$DATA` streams (including named
+  and compressed streams) **and directory index blocks** (`$INDEX_ALLOCATION`).
+  Excluding index blocks is why some tools report a slightly smaller total.
+- **Size** is the logical length of the unnamed data stream; directories show subtree
+  totals.
+- Hard links are counted once for allocation (`hardlinks="once"`). Duplicate alias
+  entries carry zero allocation and zero logical size, while the `Files` count includes
+  the alias paths.
+- The scanner reads a live volume. Its result is an allocation snapshot, not a
+  transaction or a forensic image.
+- On the reference run, root allocated space was 272,517,689,344 bytes
+  (253.80 GiB) and logical size was 268,644,542,343 bytes for that snapshot; our
+  earlier pure-Python validator excluded directory index blocks and reported about
+  0.65% less allocated space. See [`docs/case-study.md`](docs/case-study.md).
 
 ## Verification is manual by design
 
@@ -150,10 +165,11 @@ windows-c-drive-cleanup/
 ├── SKILL.md                         agent entry point
 ├── scripts/
 │   ├── run_ntfs_scan.ps1            UAC launcher for the NTFS scanner
-│   ├── ntfs_mft_scan.py             built-in $MFT scanner
+│   ├── treemap_scan.py              adapter for the treemap-cli MFT scanner
 │   ├── analyze_scan.py              streaming CSV views
 │   ├── run_cleanup.py               manifest-gated cleanup
 │   └── migrate_tree.py              verify + junction migration
+├── requirements.txt                 pinned treemap-cli wheel
 ├── references/
 │   ├── cleanup-playbook.md          cache-vs-data knowledge and pitfalls
 │   └── report-template.md           report skeleton (Chinese example)
@@ -178,17 +194,21 @@ windows-c-drive-cleanup/
 
 - Windows only. The scanner supports local **NTFS** volumes only; it does not parse
   ReFS, exFAT, FAT, or network shares.
+- The scanner uses third-party `treemap-cli==0.1.0` (MIT, Rust extension), pinned in
+  `requirements.txt`. It is a young library (0.1.0); review and pin upgrades before
+  deploying on important machines.
 - It scans a whole volume by drive letter, not an arbitrary subdirectory. Use the
   analyser's `--children`/`--prefix` views to focus on a subtree.
 - Administrator rights and UAC are mandatory for raw-volume access. Some locked-down
   or non-standard systems may deny raw volume access even to an administrator.
 - The scanner reads a live volume and is not a forensic or deleted-file recovery
   tool. Concurrent writes can make the snapshot slightly inconsistent.
-- One primary path is emitted per MFT record; hard-link alias counting and per-path
-  attribution differ as described above.
-- A first implementation takes about 57 s for a 2.05-million-record C: on the
-  reference machine and uses a few hundred MB of memory. Speed depends on CPU, disk,
-  MFT fragmentation and Python version.
+- Hard-link duplicate rows carry no size or allocation, but the file count includes
+  them. Its allocated total also includes directory index blocks, so compare tools
+  using the same definition. See the accuracy notes above.
+- The reference scan took about 4.7 s plus 4.7 s for CSV export and had a peak
+  working set of about 1.4 GB. Speed and memory depend on CPU, disk, MFT
+  fragmentation, library version and tree shape.
 - Windows sandboxes or non-elevated shells may lack privileges to create symlinks;
   the migration helper needs a context that can create symlinks and junctions.
 - `wsl --manage <distro> --move` depends on your WSL version. The fallback
@@ -220,6 +240,9 @@ identifier `LicenseRef-MITNC-1.0`. Copyright © 2025-2026 OpenAgents, Inc.
 
 This is not the standard MIT license; read [LICENSE](LICENSE) for the full terms,
 including the excluded-party restrictions.
+
+`treemap-cli` is separately distributed under the MIT License and is not vendored
+here.
 
 Use of this skill and any deletion or migration is at your own risk; keep backups of
 anything important.

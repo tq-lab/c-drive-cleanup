@@ -36,7 +36,7 @@ advisory before redacting user names, machine names, project names and file path
 In scope:
 
 - bypassing the elevation requirement in `run_ntfs_scan.ps1` or the read-only /
-  elevation boundary of `ntfs_mft_scan.py`;
+  elevation and forced-MFT boundary of `treemap_scan.py`;
 - bypassing `run_cleanup.py`'s allowed-root, wildcard, overlap, approval or
   reparse-point checks;
 - `migrate_tree.py` switching to the wrong directory, deleting through a junction,

@@ -22,8 +22,8 @@ documentation fix.
 ## Safety rules for every change
 
 1. **NTFS `$MFT` scans stay Administrator-only.** Do not add a silent non-admin
-   fallback to `run_ntfs_scan.ps1` or weaken the elevation check in
-   `ntfs_mft_scan.py`. If UAC is declined, the helper stops.
+   fallback to `run_ntfs_scan.ps1` or weaken the elevation check / forced
+   `method="mft"` in `treemap_scan.py`. If UAC is declined, the helper stops.
 2. **Keep the approval gate.** `run_cleanup.py` must remain dry-run by default and
    require both `--execute` and `approval.confirmed: true`. Do not weaken path
    validation, wildcard rejection, overlap checks or the reparse-point refusal.
@@ -32,15 +32,17 @@ documentation fix.
    directories.**
 5. **Migration remains copy → verify → switch → remove old.** Keep both copies when
    the switch fails and keep the resume path working.
-6. Do not bundle third-party scanner binaries or other third-party files, and do not
-   add telemetry or network calls.
+6. Do not vendor third-party scanner binaries or other third-party files. The single
+   pinned runtime dependency is `treemap-cli==0.1.0` in `requirements.txt`; do not add
+   telemetry or network calls.
 
 ## Repository conventions
 
 - `SKILL.md` is the agent entry point and should stay concise. Put long explanations
   in `references/` and link them.
-- `scripts/` must use only the Python standard library for `.py` tools and built-in
-  Windows PowerShell for `.ps1` files.
+- `scripts/` Python tools use only the standard library except `treemap_scan.py`,
+  which imports the pinned `treemap-cli` runtime dependency from `requirements.txt`.
+  PowerShell helpers use built-in Windows PowerShell.
 - Write script output in English and keep UTF-8 output. Avoid machine-specific paths;
   examples use `D:` as the non-C: drive placeholder.
 - Update `CHANGELOG.md` for user-visible changes.

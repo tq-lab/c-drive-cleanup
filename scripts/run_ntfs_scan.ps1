@@ -1,14 +1,17 @@
 # SPDX-License-Identifier: LicenseRef-MITNC-1.0
 <#
 .SYNOPSIS
-Run the built-in read-only NTFS $MFT scanner as Administrator and export a CSV.
+Run the bundled read-only NTFS $MFT scanner (treemap-cli) as Administrator and export a CSV.
 
 .DESCRIPTION
-The scanner reads the NTFS Master File Table directly from a local volume. It does
-NOT walk directories through the Win32 file API. Raw volume access requires an
-Administrator token, so this launcher uses Start-Process -Verb RunAs. The Python
-scanner also refuses to run if its token is not elevated. There is intentionally
-no slow non-admin fallback.
+The adapter (treemap_scan.py) uses the treemap-cli Rust/Python extension to read
+the NTFS Master File Table directly from a local volume. It does NOT walk directories
+through the Win32 file API. Install the pinned requirement first with the same Python
+interpreter: python -m pip install -r ..\requirements.txt
+
+Raw volume access requires an Administrator token, so this launcher uses
+Start-Process -Verb RunAs. The adapter also refuses to run if its token is not
+elevated. There is intentionally no slow non-admin fallback.
 
 The UAC prompt is shown by Windows. Tell the user to expect it and click Yes.
 If UAC is declined, stop and report it.
@@ -41,7 +44,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
-$scanner = Join-Path $PSScriptRoot 'ntfs_mft_scan.py'
+$scanner = Join-Path $PSScriptRoot 'treemap_scan.py'
 if (-not (Test-Path -LiteralPath $scanner -PathType Leaf)) {
     throw "Scanner script is missing: $scanner"
 }
@@ -98,7 +101,13 @@ foreach ($path in @($outFull, $summaryFull, $logFull)) {
     if (-not (Test-Path -LiteralPath $parent)) { New-Item -ItemType Directory -Path $parent -Force | Out-Null }
 }
 
-Write-Host 'The NTFS $MFT scanner runs as Administrator and only reads the volume. A Windows UAC prompt will appear; click Yes.'
+& $py -c "import treemap_cli"
+if ($LASTEXITCODE -ne 0) {
+    $requirements = Join-Path (Split-Path -Parent $PSScriptRoot) 'requirements.txt'
+    throw "treemap-cli is not installed for this Python interpreter: $py. Run: & '$py' -m pip install -r '$requirements'"
+}
+
+Write-Host 'The treemap-cli NTFS $MFT scanner runs as Administrator and only reads the volume. A Windows UAC prompt will appear; click Yes.'
 $sw = [System.Diagnostics.Stopwatch]::StartNew()
 try {
     $proc = Start-Process -FilePath $py -ArgumentList $argLine -Verb RunAs -PassThru -Wait -ErrorAction Stop
@@ -127,6 +136,9 @@ $summary = Get-Content -LiteralPath $summaryFull -Raw -Encoding utf8 | ConvertFr
     Elevated = $true
     ExitCode = $proc.ExitCode
     Seconds = [math]::Round($sw.Elapsed.TotalSeconds, 1)
+    Library = "$($summary.library.name) $($summary.library.version)"
+    ScanMethod = $summary.stats.method
+    ScanErrors = $summary.stats.scan_errors
     Files = $summary.stats.root_tree_files
     Folders = $summary.stats.root_tree_folders
     LogicalBytes = $summary.stats.root_tree_file_bytes

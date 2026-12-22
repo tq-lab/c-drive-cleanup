@@ -14,30 +14,38 @@
 - [ ] `SKILL.md` 以 YAML frontmatter 开头，包含 `name: windows-c-drive-cleanup` 和
       有意义的 `description`。
 - [ ] `SKILL.md` 与 `README.md` 中的每个相对链接都指向真实存在的文件。
-- [ ] 仓库中不包含真实 `*.csv` 扫描结果、清理日志、用户名/邮箱、机器特定路径、密钥、
-      第三方扫描器二进制或复制的厂商文档。
+- [ ] 仓库中不包含真实 `*.csv` 扫描结果、清理日志、用户名/邮箱、机器特定路径、密钥或
+      复制的厂商文档。唯一第三方运行时依赖是 `requirements.txt` 中固定的
+      `treemap-cli` wheel，仓库本身不提交该 wheel。
 - [ ] 发布不要求 `tests/` 或 CI 工作流。不要擅自添加；验证依靠这份人工手册。
 - [ ] `CHANGELOG.md`、版本引用和 `LICENSE` 均存在且一致。
 - [ ] 两个使用卸载盘的示例都说明盘符只是示例，C 盘路径必须替换为真实用户路径。
 - [ ] README 仍写明主要限制：仅 Windows/本地 NTFS、扫描器必须通过管理员 UAC、破坏性
-      操作必须得到确认，并说明硬链接/逻辑大小的口径差异。
+      操作必须得到确认、需要固定版本的第三方 `treemap-cli` 依赖，并说明硬链接和目录
+      索引块在分配空间中的口径。
 
 ## 2. 扫描器提权检查
 
 使用可丢弃的 Windows 虚拟机或可丢弃的 NTFS 数据卷，并能接受或拒绝 UAC。不要把真实用户
 配置目录或真实文件当作扫描夹具。
 
+- [ ] 用启动脚本将使用的同一个解释器安装依赖：
+      `python -m pip install -r <repo>\requirements.txt`；确认安装的是
+      `treemap-cli==0.1.0`，且不需要 Rust 编译器。
 - [ ] 在 PowerShell 中运行 `run_ntfs_scan.ps1 -Drive C: -OutFile <new.csv> -DryRun`。
       它应打印 `WOULD RUN AS ADMIN` 和 Python 扫描命令；不会启动扫描。
 - [ ] 在可丢弃的 NTFS 卷上运行启动脚本（例如虚拟机的 `-Drive D:`）。告知用户会出现
       UAC 提示，点击**是**，然后确认：退出码为 0；指定路径存在非空 CSV、
-      `.summary.json` 和 `.log`；打印的 Files/Folders/AllocatedBytes 合理。
+      `.summary.json` 和 `.log`；打印的 Library 为 `treemap-cli 0.1.0`、ScanMethod 为
+      `mft`、ScanErrors 为 0，Files/Folders/AllocatedBytes 合理。
 - [ ] 对已存在的输出路径再运行一次：启动脚本应拒绝覆盖。
 - [ ] 拒绝 UAC（点击“否”）。启动脚本必须报错停止；检查控制台，确认没有启动非管理员
       扫描，也没有生成输出文件。
-- [ ] 在新的非管理员 PowerShell 中运行 `python ntfs_mft_scan.py --drive D:
+- [ ] 在新的非管理员 PowerShell 中运行 `python treemap_scan.py --drive D:
       --csv <new.csv> --log <new.log>`。确认它输出需要管理员权限的提示，退出码为 3，
       且不生成 CSV。
+- [ ] 使用无法导入 `treemap-cli` 的测试解释器时，确认 `treemap_scan.py` 以退出码 4
+      失败并明确提示执行 `pip install -r ...requirements.txt`。
 - [ ] 确认扫描后源卷中的夹具文件与扫描前完全一致。
 
 ## 3. CSV 分析器抽查
@@ -45,15 +53,19 @@
 - [ ] `--summary` 显示根路径、逻辑/分配空间总量，以及按分配空间排序的直接子目录。
       用资源管理器或 PowerShell 核对两个夹具目录的大小；注意资源管理器显示逻辑大小，
       而排名使用分配空间。
+- [ ] CSV 表头为 `File Name,Size,Allocated,Modified,Attributes,Files,Folders`。
+      treemap-cli 的 CSV 没有容量列，因此另用 `Get-PSDrive` 读取可用空间。
 - [ ] 对某个目录运行 `--children`，只显示直接子项；当 `--child-top` 较小时，应出现
       有隐藏条目的提示。
 - [ ] `--prefix` 配合 `--top-files` 只列出该目录下面的文件。
-- [ ] `--ext` 显示 `Allocated` 列，以及“每个文件记录只计一次分配”的说明。带已知硬链接
-      的夹具只计一次，不会按每个名字重复计入。
+- [ ] `--ext` 显示 `Allocated` 列，以及“硬链接副本分配为零”的说明。带已知硬链接的
+      夹具会显示为多行，但只计一次分配；重复行的逻辑大小和分配均为零。
 - [ ] 目录联接不会被当成真实子目录遍历：联接目标只在实际 MFT 父路径下计一次，不会通过
       链接路径重复计算。
 - [ ] 如果夹具包含跨 `$ATTRIBUTE_LIST` 扩展记录的数据（例如很大且高度碎片化的文件），
       汇总的分配空间仍包括所有区间；多 GB 文件可以只出现一次并带完整总量。
+- [ ] 目录的 `Allocated` 合计包含目录索引块，因此索引项很多的目录可能略大于其文件行
+      的合计。
 
 ## 4. 清理脚本检查
 

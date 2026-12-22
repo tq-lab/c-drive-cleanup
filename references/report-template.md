@@ -1,7 +1,7 @@
 # C 盘空间清理与迁移报告
 
 日期：YYYY-MM-DD　　容量单位：GB（1024 进制，与 Windows 显示一致）
-扫描工具：内置 Python NTFS `$MFT` 扫描器，**以管理员身份**经 `run_ntfs_scan.ps1` 导出 CSV。
+扫描工具：`treemap-cli` 0.1.0 的 NTFS `$MFT` 扫描器，**以管理员身份**经 `run_ntfs_scan.ps1` 导出 CSV。
 
 ## 结果摘要
 
