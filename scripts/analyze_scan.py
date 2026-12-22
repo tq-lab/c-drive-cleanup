@@ -1,14 +1,15 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: LicenseRef-MITNC-1.0
-"""Read a WizTree CSV export and print the handful of views needed for cleanup decisions.
+"""Read an NTFS scan CSV and print the views needed for cleanup decisions.
 
-Works with WizTree 4.x CSV exports (UTF-8, localized column labels). It streams the
-file so multi-million-row C: reports do not have to fit in memory.
+Works with CSV files produced by ``ntfs_mft_scan.py`` (UTF-8, English or inherited
+localized headers). It streams the file so multi-million-row C: reports do not need
+to fit in memory.
 
 Examples (PowerShell):
-  python analyze_wiztree.py C_before.csv --summary --top-files 25 --ext
-  python analyze_wiztree.py C_before.csv --children "$env:LOCALAPPDATA"
-  python analyze_wiztree.py C_before.csv --prefix "$env:LOCALAPPDATA\\Temp" --top-files 30
+  python analyze_scan.py C_before.csv --summary --top-files 25 --ext
+  python analyze_scan.py C_before.csv --children "$env:LOCALAPPDATA"
+  python analyze_scan.py C_before.csv --prefix "$env:LOCALAPPDATA\\Temp" --top-files 30
 """
 
 from __future__ import annotations
@@ -37,8 +38,8 @@ def parse_int(value: str) -> int:
     return int(value.strip())
 
 
-def iter_wiztree_rows(csv_path: str):
-    """Yield WizTree data rows, skipping its generated-message and header lines."""
+def iter_scan_rows(csv_path: str):
+    """Yield scan data rows, skipping metadata and header lines."""
     with open(csv_path, "r", encoding="utf-8-sig", newline="", errors="replace") as f:
         reader = csv.reader(f)
         header = None
@@ -49,20 +50,16 @@ def iter_wiztree_rows(csv_path: str):
                 logical = parse_int(fields[1])
                 allocated_raw = parse_int(fields[2])
             except (ValueError, IndexError):
-                if header is None and len(fields) >= 7 and ("名称" in fields[0] or "name" in fields[0].lower()):
+                if header is None and len(fields) >= 7 and (
+                    "名称" in fields[0] or "name" in fields[0].lower() or "path" in fields[0].lower()
+                ):
                     header = fields
                 continue
-            allocated_field = fields[2].strip()
-            hardlink = allocated_field.startswith("0") and allocated_raw > 0
             yield {
                 "name": fields[0],
                 "is_dir": fields[0].endswith("\\"),
                 "size": logical,
                 "allocated": allocated_raw,
-                # WizTree prefixes a hard-link's allocated value with 0. A hard
-                # link must not be counted as extra disk usage in file-level sums.
-                "alloc_nonhardlink": 0 if hardlink else allocated_raw,
-                "hardlink": hardlink,
                 "modified": fields[3] if len(fields) > 3 else "",
                 "files": int(fields[5] or 0) if fields[5].lstrip("-").isdigit() else 0,
                 "folders": int(fields[6] or 0) if fields[6].lstrip("-").isdigit() else 0,
@@ -97,7 +94,7 @@ def main() -> int:
     except Exception:
         pass
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("csv", help="WizTree CSV export")
+    ap.add_argument("csv", help="CSV exported by ntfs_mft_scan.py")
     ap.add_argument("--summary", action="store_true", help="show root totals and immediate children")
     ap.add_argument("--children", action="append", default=[], metavar="DIR", help="list immediate children of this directory (repeatable)")
     ap.add_argument("--child-top", type=int, default=30, help="number of children to show per directory (default: 30)")
@@ -120,7 +117,7 @@ def main() -> int:
     file_rows = 0
 
     prefix_norm = normalize_path(args.prefix) if args.prefix else None
-    for row in iter_wiztree_rows(args.csv):
+    for row in iter_scan_rows(args.csv):
         total_rows += 1
         name = row["name"]
         if root is None:
@@ -138,7 +135,7 @@ def main() -> int:
             file_rows += 1
             in_scope = prefix_norm is None or is_under(name, prefix_norm)
             if in_scope and topn:
-                item = (row["size"], name, row["modified"], name)
+                item = (row["size"], name, row["modified"])
                 if len(heap) < topn:
                     heapq.heappush(heap, item)
                 elif item[0] > heap[0][0]:
@@ -146,11 +143,11 @@ def main() -> int:
             if args.ext and in_scope:
                 ext = os.path.splitext(name)[1].lower() or "(no extension)"
                 ext_stats[ext][0] += row["size"]
-                ext_stats[ext][1] += row["alloc_nonhardlink"]
+                ext_stats[ext][1] += row["allocated"]
                 ext_stats[ext][2] += 1
 
     if root is None:
-        print("ERROR: no WizTree data rows found.", file=sys.stderr)
+        print("ERROR: no scan data rows found.", file=sys.stderr)
         return 2
 
     print(f"SOURCE: {args.csv}")
@@ -186,15 +183,15 @@ def main() -> int:
 
     if args.top_files and heap:
         print(f"\n== LARGEST FILES IN SCOPE (top {len(heap)}) ==")
-        for size, _name, modified, name in sorted(heap, reverse=True):
+        for size, name, modified in sorted(heap, reverse=True):
             print(f"{fmt_bytes(size):>13}  {modified}  {name}")
 
     if args.ext and ext_stats:
         print("\n== BY EXTENSION ==")
-        print(f"{'Logical':>13} {'Alloc*':>13} {'Files':>10}  Extension")
+        print(f"{'Logical':>13} {'Allocated':>13} {'Files':>10}  Extension")
         for ext, (logical, allocated, count) in sorted(ext_stats.items(), key=lambda kv: kv[1][0], reverse=True)[: args.ext_top]:
             print(f"{fmt_bytes(logical):>13} {fmt_bytes(allocated):>13} {count:>10,}  {ext}")
-        print("* Alloc skips WizTree-marked hard links, so it can differ from folder totals.")
+        print("* Allocated uses one allocation per file record; hard-linked names are not duplicated.")
 
     return 0
 

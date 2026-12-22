@@ -1,6 +1,6 @@
 ---
 name: windows-c-drive-cleanup
-description: Audit and reclaim Windows C-drive space safely with WizTree and explicit user approval. Use for C盘空间不足, C盘满了, AppData or cache cleanups, disk usage analysis, deleting rebuildable caches/old installers/temp files, or migrating large caches and WSL to another drive. Enforces Administrator-only WizTree tree scans, evidence-based classification, confirmation gates, verification, and reporting.
+description: Audit and reclaim Windows C-drive space safely with a bundled, elevated Python NTFS $MFT scanner and explicit user approval. Use for C盘空间不足, C盘满了, AppData or cache cleanups, disk usage analysis, deleting rebuildable caches/old installers/temp files, or migrating large caches and WSL to another drive. Enforces Administrator-only NTFS scans, evidence-based classification, confirmation gates, verification, and reporting.
 ---
 
 # Windows C-Drive Cleanup
@@ -9,14 +9,16 @@ A safety-first workflow for reducing file usage on a Windows system drive. It is
 written for an AI agent: read-only diagnosis is cheap; deleting, moving, changing
 settings, or closing apps requires the user's explicit confirmation first.
 
+The repository includes its own read-only Python NTFS `$MFT` scanner. No third-party
+scanner is required.
+
 ## Non-negotiable rules
 
-1. **Every WizTree file-tree scan MUST run as Administrator.** Use
-   `scripts/run_wiztree_scan.ps1`, which launches WizTree64 with `-Verb RunAs` and
-   `/admin=1`. Non-elevated WizTree falls back to a slow directory walk (in the
-   reference run, a non-admin full scan took 140 s versus 56 s for an elevated MFT
-   scan). That fallback is not an acceptable substitute. If UAC is declined or
-   unavailable, stop and tell the user; never silently run a non-admin scan.
+1. **Every NTFS `$MFT` scan MUST run as Administrator.** Use
+   `scripts/run_ntfs_scan.ps1`, which launches Python with `-Verb RunAs`. Raw volume
+   access is required to read the MFT, and `ntfs_mft_scan.py` exits with code 3 if it
+   is not elevated. There is no non-admin fallback. If UAC is declined or
+   unavailable, stop and tell the user; never retry without elevation.
 2. **Confirm before anything destructive or state-changing:** deleting, moving,
    creating/deleting a junction, closing an app, changing settings/env vars,
    `wsl --shutdown`, or adjusting restore points. Present exact paths, sizes and
@@ -25,8 +27,8 @@ settings, or closing apps requires the user's explicit confirmation first.
    they actually answered.
 3. **Never delete a reparse point or its target.** Junctions keep C: paths pointing at
    data on another drive; recursive deletion through one can destroy that data.
-   `run_cleanup.py` refuses them. Do not use `rd /s`, Explorer delete or wildcard
-   cleanup on a link without understanding which side is the link.
+   `run_cleanup.py` refuses them. Do not use Explorer delete or wildcard cleanup on a
+   link without understanding which side is the link.
 4. **Do not hand-delete system-managed or user data.** Never manually remove
    `WinSxS`, `Windows\Installer`, `System Volume Information`, `WindowsApps`, page or
    hibernation files, or app databases. Chats, cloud files, browser profiles
@@ -36,10 +38,10 @@ settings, or closing apps requires the user's explicit confirmation first.
 5. **Do not kill processes to force a delete.** A locked cache is a normal partial
    result. Ask the user to close the owning app normally; do not force-close apps that
    may contain unsaved work.
-6. **Rank by WizTree reported allocated space**, not a naive sum of logical sizes.
-   Hard links and junctions make logical sums misleading. Report actual before/after
-   free-space change separately from the sum of item sizes, and say when each reading
-   was taken. Keep reports/logs on a non-C: drive.
+6. **Rank by the scanner's reported allocated space**, not a naive sum of logical
+   sizes. Hard links and junctions make logical sums misleading. Report actual
+   before/after free-space change separately from the sum of item sizes, and say when
+   each reading was taken. Keep reports/logs on a non-C: drive.
 
 ## Bundled files and variables
 
@@ -51,8 +53,9 @@ New-Item -ItemType Directory -Path $work -Force | Out-Null
 
 | File | Purpose |
 |---|---|
-| [`scripts/run_wiztree_scan.ps1`](scripts/run_wiztree_scan.ps1) | Elevated WizTree export (UAC + `/admin=1`); no non-admin fallback |
-| [`scripts/analyze_wiztree.py`](scripts/analyze_wiztree.py) | Streaming CSV views: top-level, children, largest files, extensions |
+| [`scripts/run_ntfs_scan.ps1`](scripts/run_ntfs_scan.ps1) | UAC launcher for the read-only NTFS scanner; no non-admin fallback |
+| [`scripts/ntfs_mft_scan.py`](scripts/ntfs_mft_scan.py) | Built-in MFT scanner: parses `$MFT`, `$FILE_NAME`, `$DATA`, `$ATTRIBUTE_LIST` and extension records |
+| [`scripts/analyze_scan.py`](scripts/analyze_scan.py) | Streaming CSV views: top-level, children, largest files, extensions |
 | [`scripts/run_cleanup.py`](scripts/run_cleanup.py) | Manifest-gated cleanup; dry-run by default; per-item JSON log |
 | [`scripts/migrate_tree.py`](scripts/migrate_tree.py) | Copy, verify, backup, junction, remove old copy; resumable |
 | [`references/cleanup-playbook.md`](references/cleanup-playbook.md) | Cache-vs-data guide, lock notes, migration pitfalls |
@@ -60,42 +63,37 @@ New-Item -ItemType Directory -Path $work -Force | Out-Null
 | [`docs/manual-verification.md`](docs/manual-verification.md) | Human runbook for maintainers and post-run checks |
 | [`docs/case-study.md`](docs/case-study.md) | Anonymised reference run behind the skill's recommendations |
 
-Requirements: Windows 10/11 x64, Windows PowerShell 5.1+ (7 recommended), Python 3.10+.
-The scripts use only the Python standard library. Use the runtime Python reported by
-the host if plain `python` is not available. All scripts print UTF-8.
+Requirements: Windows 10/11 x64, a local NTFS volume, Windows PowerShell 5.1+ (7
+recommended), Python 3.10+. The scripts use only the Python standard library.
+The launcher finds `python.exe` on PATH; if it cannot, pass `-PythonPath` or set
+`NTFS_SCAN_PYTHON`. All scripts print UTF-8.
 
-## Step 1 — Baseline with elevated WizTree
-
-Use an existing WizTree64.exe; do not download a tool without user consent. Pass its
-path explicitly (the `D:\Tools\...` path below is an example, not a bundled binary):
+## Step 1 — Baseline with the elevated NTFS scanner
 
 ```powershell
-$wiz = 'D:\Tools\WizTree\WizTree64.exe'
-& "$skill\scripts\run_wiztree_scan.ps1" -Target 'C:' -OutFile "$work\C_before.csv" -WizTreePath $wiz
+& "$skill\scripts\run_ntfs_scan.ps1" -Drive 'C:' -OutFile "$work\C_before.csv"
 ```
 
 Before launching, tell the user that Windows will show a UAC prompt and they need to
-click Yes. The script uses `Start-Process -Verb RunAs -PassThru -Wait` plus `/admin=1`.
-If UAC is declined, stop; the slow non-admin path is not a fallback. The script refuses
-to overwrite an existing CSV. For a smaller before/after table, a targeted scan of one
-large directory is allowed too, still elevated:
+click Yes. The launcher uses `Start-Process -Verb RunAs -Wait`; the scanner opens
+`\\.\C:` read-only and writes the CSV, a `.summary.json` and a `.log` beside it. It
+refuses to overwrite existing output. If UAC is declined, stop; the non-admin path is
+not a fallback. Only whole local NTFS volumes (drive letters) can be scanned; use the
+analyser's `--children` view for `%LOCALAPPDATA%` and other subdirectories.
 
-```powershell
-& "$skill\scripts\run_wiztree_scan.ps1" -Target "$env:LOCALAPPDATA" `
-  -OutFile "$work\AppDataLocal_before.csv" -WizTreePath $wiz
-```
-
-Confirm the export exists and is plausible before analysing it. A full C: CSV is
-often hundreds of MB; keep it on the work drive, never on C: merely to diagnose C:.
+On the reference machine the scanner processed 3,827,456 MFT slots (2.05 million file
+records) in about 35 s, built directory totals in about 3 s, and wrote a ~400 MB CSV in
+about 19 s. The CSV columns are `Path,LogicalSize,AllocatedSize,Modified,Attributes,
+Files,Folders,DriveCapacity,FreeBytes,UsedBytes,ReservedBytes`.
 
 ## Step 2 — Diagnose from the CSV
 
 ```powershell
 $csv = "$work\C_before.csv"
-python "$skill\scripts\analyze_wiztree.py" $csv --summary --child-top 25 --top-files 25 --ext
-python "$skill\scripts\analyze_wiztree.py" $csv --children "$env:LOCALAPPDATA" --child-top 30 --top-files 0
-python "$skill\scripts\analyze_wiztree.py" $csv --children "$env:LOCALAPPDATA\Temp" --child-top 40 --top-files 0
-python "$skill\scripts\analyze_wiztree.py" $csv --prefix "$env:LOCALAPPDATA\Temp" --top-files 40
+python "$skill\scripts\analyze_scan.py" $csv --summary --child-top 25 --top-files 25 --ext
+python "$skill\scripts\analyze_scan.py" $csv --children "$env:LOCALAPPDATA" --child-top 30 --top-files 0
+python "$skill\scripts\analyze_scan.py" $csv --children "$env:LOCALAPPDATA\Temp" --child-top 40 --top-files 0
+python "$skill\scripts\analyze_scan.py" $csv --prefix "$env:LOCALAPPDATA\Temp" --top-files 40
 ```
 
 Work top-down:
@@ -103,10 +101,14 @@ Work top-down:
 - Read C: top-level, then drill into the largest and most ambiguous 5–10 directories
   2–3 levels. `--children` is case-insensitive and shows direct children; `--prefix`
   scopes largest files/extensions.
-- Compare the CSV capacity fields with `Get-PSDrive C`. On an elevated scan, protected
-  top-level entries such as `$MFT`, `$Extend`, `System Volume Information` and
-  `Program Files\WindowsApps` should be visible. A non-admin scan hides them; do not
-  call the gap "missing" without the elevated scan.
+- Compare the CSV capacity fields with `Get-PSDrive C`. Interpret **AllocatedSize** as
+  the scanner's physical-space allocation: it includes all `$DATA` streams (including
+  named streams) and counts one allocation per file record. **LogicalSize** is the
+  unnamed `$DATA` stream for that record only. The scanner emits one primary path per
+  file record; hard links are not listed as separate aliases, so file counts and the
+  logical total can be lower than tools that enumerate every hard-link name. Per-path
+  allocation for hard-link-heavy directories can therefore differ even when the total
+  is right. See [`docs/case-study.md`](docs/case-study.md).
 - Inspect children, timestamps and running processes before calling something a
   cache. A large directory named `Programs`, `Python`, `IndexedDB`, `Extensions` or
   `WxDirDataPath` is not automatically cache. See the playbook's cache-vs-data guide.
@@ -221,13 +223,13 @@ Get-Item "$env:USERPROFILE\.cache","$env:USERPROFILE\go\pkg\mod","$env:USERPROFI
   Select-Object FullName,LinkType,Target
 ```
 
-If practical, run one final elevated WizTree scan (`C_after.csv`) and compare using the
-same measurement. Report headline used/free and (if measured) `AppData\Local` allocated
-size and file count; cleanup counts (fully deleted / partial / already absent), sum of
-logical bytes measured and locks skipped; migration source → target, verification
-result and any broken link omitted; WSL start test; untouched system occupancy; next
-options requiring a separate decision. Never count pre-existing disappearance or
-another process's cleanup as your own.
+If practical, run one final elevated scan with the same launcher (`C_after.csv`) and
+compare using the same measurement. Report headline used/free and (if measured)
+`AppData\Local` allocated size and file count; cleanup counts (fully deleted / partial
+/ already absent), sum of logical bytes measured and locks skipped; migration
+source → target, verification result and any broken link omitted; WSL start test;
+untouched system occupancy; next options needing a separate decision. Never count
+pre-existing disappearance or another process's cleanup as your own.
 
 Use [`references/report-template.md`](references/report-template.md) to structure the
 report. Keep manifest, logs and raw CSVs in `$work`; do not delete the audit trail.
@@ -240,7 +242,11 @@ report. Keep manifest, logs and raw CSVs in `$work`; do not delete the audit tra
   manifest; missing dirs are fine.
 - `SOURCE_LOCKED`: leave both copies; do not force. If recovering manually, re-verify
   data/links and keep the source until the new junction resolves correctly.
-- WizTree free space differs from Explorer: WizTree's root record is a snapshot in
-  bytes; `DRIVECAPACITY` is total volume bytes, not used. Compare like for like.
-- `analyze_wiztree.py --ext` `Alloc*` intentionally skips hard links; folder rows may
-  differ. That is expected.
+- Scanner exits 3: it was not elevated. Run `run_ntfs_scan.ps1` and accept UAC; do not
+  attempt a non-admin directory walk as a substitute.
+- Scanner cannot read the volume: confirm the target is a local NTFS drive letter
+  (not ReFS/exFAT/FAT/network), and that another process is not denying raw-volume
+  access. Do not parse other filesystems with this scanner.
+- `LogicalSize` is per file record (unnamed stream only); `AllocatedSize` includes all
+  `$DATA` streams for that record. Hard-link alias paths are not emitted separately.
+  This is expected; use allocated totals for cleanup ranking.

@@ -22,19 +22,21 @@ Do not open a public issue for a vulnerability involving destructive behaviour.
 
 Please include:
 
-- Windows version, PowerShell version, Python version (and WizTree version if relevant);
+- Windows version, PowerShell version and Python version;
 - the affected script and command;
 - a minimal description of the fixture layout (no real personal data);
 - observed result and expected result;
 - whether any deletion or move occurred.
 
-Never attach real WizTree CSV exports, manifests or cleanup logs to an issue or
+Never attach real scan CSV exports, manifests or cleanup logs to an issue or
 advisory before redacting user names, machine names, project names and file paths.
 
 ## Scope and threat model
 
 In scope:
 
+- bypassing the elevation requirement in `run_ntfs_scan.ps1` or the read-only /
+  elevation boundary of `ntfs_mft_scan.py`;
 - bypassing `run_cleanup.py`'s allowed-root, wildcard, overlap, approval or
   reparse-point checks;
 - `migrate_tree.py` switching to the wrong directory, deleting through a junction,
@@ -48,7 +50,6 @@ Out of scope:
 - a user or agent explicitly approving deletion of their own non-system files;
 - WinSxS, System Restore, Windows Installer or WindowsApps cleanup by an
   administrator using Microsoft tools (not implemented by this project);
-- WizTree itself, its download, licence or scanner; report those to its vendor;
 - antivirus/EDR blocking a script, or a sandbox lacking privileges to create
   symbolic links or junctions.
 

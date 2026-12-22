@@ -21,8 +21,9 @@ documentation fix.
 
 ## Safety rules for every change
 
-1. **WizTree scans stay Administrator-only.** Do not add a silent non-admin fallback
-   to `run_wiztree_scan.ps1`. If UAC is declined, the helper stops.
+1. **NTFS `$MFT` scans stay Administrator-only.** Do not add a silent non-admin
+   fallback to `run_ntfs_scan.ps1` or weaken the elevation check in
+   `ntfs_mft_scan.py`. If UAC is declined, the helper stops.
 2. **Keep the approval gate.** `run_cleanup.py` must remain dry-run by default and
    require both `--execute` and `approval.confirmed: true`. Do not weaken path
    validation, wildcard rejection, overlap checks or the reparse-point refusal.
@@ -31,8 +32,8 @@ documentation fix.
    directories.**
 5. **Migration remains copy → verify → switch → remove old.** Keep both copies when
    the switch fails and keep the resume path working.
-6. Do not bundle WizTree binaries or other third-party files, and do not add telemetry
-   or network calls.
+6. Do not bundle third-party scanner binaries or other third-party files, and do not
+   add telemetry or network calls.
 
 ## Repository conventions
 
@@ -55,16 +56,16 @@ in a disposable Windows test account. At minimum for a script change:
 - never use a real profile, real cache, real chat data or real project files as a
   test fixture;
 - include in the PR description: Windows version, PowerShell version, Python version,
-  WizTree version, which manual checks you ran, and what you observed.
+  which manual checks you ran, and what you observed.
 
 If you cannot run a Windows check, say so plainly in the PR. Maintainers will not
 merge a destructive-behaviour change on unverified assumptions.
 
 ## What not to include
 
-- Full WizTree CSV exports, cleanup/migration logs, report exports from a real
-  machine, screenshots with usernames or file names, or `.env` files.
-- Any WizTree executable, licence code, or vendor documentation copied wholesale.
+- Full scan CSV exports, cleanup/migration logs, report exports from a real machine,
+  screenshots with usernames or file names, or `.env` files.
+- Any third-party executable, licence code, or vendor documentation copied wholesale.
 - Personal names, email addresses, machine names or account names in examples.
 
 Use paths such as `C:\Users\Alice\...` only as clearly fictional examples, and
@@ -72,8 +73,8 @@ Use paths such as `C:\Users\Alice\...` only as clearly fictional examples, and
 
 ## Pull request checklist
 
-- [ ] The change keeps Administrator-only WizTree scanning and the explicit approval
-      gate intact, or the PR is only documentation.
+- [ ] The change keeps Administrator-only NTFS scanning and the explicit approval gate
+      intact, or the PR is only documentation.
 - [ ] I ran the relevant manual checks in a disposable environment and recorded them.
 - [ ] No real scan data, logs, binaries, secrets or personal paths are included.
 - [ ] `SKILL.md` and `README.md` relative links still resolve.

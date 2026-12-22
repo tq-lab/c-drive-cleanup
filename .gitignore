@@ -4,6 +4,7 @@ __pycache__/
 *.pyd
 *.log
 *.csv
+*.summary.json
 *.tsv
 *-log.json
 cleanup-log.json

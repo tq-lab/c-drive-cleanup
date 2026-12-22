@@ -1,28 +1,33 @@
 # Cleanup Playbook
 
 This reference captures the judgment calls that the scripts cannot make for you.
-The core rule is simple: **WizTree tree scans are Administrator-only; deletion and
+The core rule is simple: **NTFS `$MFT` scans are Administrator-only; deletion and
 moves happen only after the user explicitly approves the exact targets.**
 
-## 1. Reading WizTree output correctly
+## 1. Reading the scanner's CSV output correctly
 
-- `run_wiztree_scan.ps1` always runs `WizTree64.exe` elevated with `/admin=1`. The fast
-  NTFS path reads the Master File Table. A non-admin directory walk can be many
-  times slower; do not use it as a "quick fallback". If the user declines UAC, ask.
-- Use `WizTree64.exe` (64-bit), not `WizTree.exe`.
-- CSV format: a generated-message line, a localized header, then one row per folder
-  and per file. Column order is stable: name, logical size, allocated, modified,
-  attributes, files, folders, and for the root row capacity/free/used/reserved.
-  Folder names end with `\`; folder sizes are recursive totals.
-- File `Allocated` is prefixed with `0` for hard links. Those bytes are already
-  represented elsewhere, so do not sum file-level allocated values without
-  de-duplicating hard links. `analyze_wiztree.py --ext` accounts for this in its
-  `Alloc*` column. Folder rows are still the right top-down ranking tool.
-- Junctions/reparse points can show as zero on the drive that holds the link. After
-  moving a cache to another drive, the original C: path still works but C: usage drops.
-- Non-admin scans hide protected content such as `Program Files\WindowsApps`,
-  `System Volume Information`, `$MFT`, `$Extend`, and parts of `Windows`/ProgramData.
-  That is why the apparent scanned total can trail `Get-PSDrive C` used space.
+- `run_ntfs_scan.ps1` launches `ntfs_mft_scan.py` elevated via UAC. Raw-volume access
+  requires an Administrator token, and the scanner exits with code 3 if it is not
+  elevated. There is no non-admin fallback; if the user declines UAC, stop and ask.
+- The scanner reads a local NTFS volume by drive letter. Its CSV columns are `Path`,
+  `LogicalSize`, `AllocatedSize`, `Modified`, `Attributes`, `Files`, `Folders`,
+  `DriveCapacity`, `FreeBytes`, `UsedBytes`, `ReservedBytes`. Folder names end with
+  `\`; folder rows carry recursive totals. The `.summary.json` records parse errors,
+  MFT runs, extension records and tree roll-up anomalies.
+- `AllocatedSize` includes allocated clusters from all `$DATA` streams of a record,
+  including named streams such as `$UsnJrnl:$J`. `LogicalSize` is the unnamed stream's
+  size for that record. One primary path is emitted per MFT record and its allocation
+  is counted once: hard-link alias paths are not listed separately. File counts and
+  logical totals can therefore be lower than tools that enumerate every alias, and
+  per-directory attribution for hard-link-heavy trees can differ even when the grand
+  total is right. Use allocated totals and validated whole-volume totals for ranking.
+- The scanner handles `$ATTRIBUTE_LIST` extension records (extra `$DATA` extents and
+  `$FILE_NAME` stored outside the base record), named `$DATA` streams and reparse
+  records. Check the summary's `parse_errors`, `unresolved_dirs`,
+  `unresolved_nameless_records` and `orphan_dirs`; investigate before trusting totals.
+- Junctions/reparse points are not traversed via directory walking; every file is
+  placed by its actual MFT parent. After moving a cache to another drive, the original
+  C: path still works through a junction, while the scan counts the target once.
 - Capacity fields are in bytes. The gap between scanned allocations and actual used
   space after an Administrator scan includes NTFS metadata (`$MFT`, `$LogFile`,
   `$Bitmap`, ...) and `RESERVEDSPACE`; do not call it deleted data.
@@ -71,8 +76,8 @@ moves happen only after the user explicitly approves the exact targets.**
 
 ### C — Temp: curate, do not blind-wipe
 
-- Use WizTree `--children` and `--prefix` on `%LOCALAPPDATA%\Temp` to find the
-  GB-scale leftovers; most of Temp is tiny files.
+- Use `analyze_scan.py --children` and `--prefix` on `%LOCALAPPDATA%\Temp` to find
+  the GB-scale leftovers; most of Temp is tiny files.
 - Typical safe targets: installer extraction folders (`nsl*.tmp`), old updater
   unpack folders (`DingTalkUpdate_*`, `vscode-stable-user-*`), compiler/build temp
   (`go-build*`, `Roslyn`), stale telemetry jars.
@@ -116,7 +121,7 @@ moves happen only after the user explicitly approves the exact targets.**
   handles under `%USERPROFILE%\.nuget\packages`; closing Qoder released the switch.
   When `os.rename` raises Access Denied, check Qoder/VS Code/IDEs, terminals,
   dotnet/MSBuild and file indexers before retrying. The migration script resumes.
-- `hiberfil.sys` is normally not visible in a WizTree CSV (system-protected). Disk
+- `hiberfil.sys` may not appear as a normal file in the scan (system-protected). Disk
   Cleanup / `powercfg` changes require elevated, explicit approval.
 
 ## 4. Migration: what to move, and how to avoid data loss
@@ -172,7 +177,8 @@ moves happen only after the user explicitly approves the exact targets.**
 
 Before any delete/move:
 
-- [ ] WizTree report came from the elevated script (`ExitCode 0`).
+- [ ] Scan report came from `run_ntfs_scan.ps1` with a successful elevated exit, and
+      the `.summary.json` has no unexplained parse errors or unresolved records.
 - [ ] Exact paths are listed (no wildcards); each lies under a specific allowed root.
 - [ ] The user saw itemized paths/categories and consequences and said yes; their
       answer is recorded in `approval.summary`; `confirmed` is true only now.

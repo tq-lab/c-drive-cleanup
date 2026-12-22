@@ -8,51 +8,61 @@ checks changes by hand in a disposable Windows test account or VM before releasi
 Never use a real user profile, real cache directories, or real chat/document files as
 test fixtures.
 
-Record the date, Windows build, PowerShell version, Python version and WizTree version
-with the result. A release is ready when the relevant checks below pass by inspection.
+Record the date, Windows build, PowerShell version and Python version with the result.
+A release is ready when the relevant checks below pass by inspection.
 
 ## 1. Package and documentation review
 
 - [ ] `SKILL.md` starts with YAML frontmatter containing `name: windows-c-drive-cleanup`
       and a meaningful `description`.
 - [ ] Every relative link in `SKILL.md` and `README.md` points to a real file.
-- [ ] The repository contains no WizTree binary, licence key, real `*.csv` scan,
-      cleanup log, username/email, machine-specific path, or secret.
+- [ ] The repository contains no real `*.csv` scan, cleanup log, username/email,
+      machine-specific path, secret, third-party scanner binary or copied vendor docs.
 - [ ] No `tests/` or CI workflow is required for a release. Do not add one as a
       surprise; validation is a human runbook.
 - [ ] `CHANGELOG.md`, version references and `LICENSE` are present and consistent.
 - [ ] Both examples using an offload drive make clear that the drive letter is an
       example and the C: paths must be replaced with the real user's paths.
-- [ ] The README still states the major limitations: Windows only, WizTree must be
-      supplied separately, admin UAC is required, destructive actions need approval.
+- [ ] The README still states the major limitations: Windows/local NTFS only, admin UAC
+      is required for the scanner, destructive actions need approval, and the
+      hard-link/logical-size caveats are documented.
 
-## 2. WizTree elevation checks
+## 2. Scanner elevation checks
 
-Use a Windows test account where UAC can be accepted and declined.
+Use a disposable Windows VM or a disposable NTFS data volume where UAC can be accepted
+and declined. Do not use a real profile or real files as the scan fixture.
 
-- [ ] From PowerShell, run the scan helper with `-DryRun`. It prints `WOULD RUN AS
-      ADMIN` and a command containing `/admin=1`; it starts no scan.
-- [ ] Run a small scan (for example the test account's `%LOCALAPPDATA%`). Tell the
-      user a UAC prompt appears, click **Yes**, and confirm: exit code 0, a non-empty
-      CSV exists at the requested path, and the printed Seconds are plausible.
-- [ ] Run again to an existing output path: the helper refuses to overwrite it.
-- [ ] Decline UAC (click No). The helper must stop with an error; check the console
-      and confirm no non-admin WizTree directory scan starts.
-- [ ] Confirm the source tree still contains exactly the same files after scanning.
+- [ ] From PowerShell, run `run_ntfs_scan.ps1 -Drive C: -OutFile <new.csv> -DryRun`. It
+      prints `WOULD RUN AS ADMIN` and a Python scanner command; it starts no scan.
+- [ ] Run the launcher on the disposable NTFS volume (for example `-Drive D:` on a VM
+      test disk). Tell the user a UAC prompt appears, click **Yes**, and confirm:
+      exit code 0; a non-empty CSV, `.summary.json` and `.log` exist; the printed
+      Files/Folders/AllocatedBytes are plausible.
+- [ ] Run again to an existing output path: the launcher refuses to overwrite it.
+- [ ] Decline UAC (click No). The launcher must stop with an error; check the console
+      and confirm no non-admin scan starts and no output files are produced.
+- [ ] In a new non-elevated PowerShell, run `python ntfs_mft_scan.py --drive D:
+      --csv <new.csv> --log <new.log>`. Confirm it prints the Administrator-required
+      message, exits with code 3 and produces no CSV.
+- [ ] Confirm the source volume's fixture files are unchanged after scanning.
 
 ## 3. CSV analyser spot checks
 
 - [ ] `--summary` shows the root path, logical/allocated totals and direct children
-      sorted by allocated size. Sanity-check two folder sizes against Explorer or
-      WizTree's own view; remember Explorer shows logical size, WizTree ranking uses
-      allocated.
+      sorted by allocated size. Sanity-check two fixture folder sizes against Explorer
+      or PowerShell; remember Explorer reports logical size while the ranking uses
+      allocated space.
 - [ ] `--children` on a folder shows only immediate children and the hidden-entry
       note when `--child-top` is small.
 - [ ] `--prefix` plus `--top-files` lists only files below that folder.
-- [ ] `--ext` shows the hard-link caveat. A known hard-linked file must not inflate
-      the `Alloc*` column twice.
-- [ ] A folder/root with a junction prints zero allocated in the C: report but the
-      original C: path still opens a file (when testing migration).
+- [ ] `--ext` shows an `Allocated` column and the note that one allocation is used per
+      file record. A fixture with a known hard link is counted once, not once per name.
+- [ ] A directory junction is not traversed as if it were a real child: the junction
+      target is counted once under its actual MFT parent path, not duplicated through
+      the link path.
+- [ ] If a fixture has data split across `$ATTRIBUTE_LIST` extension records (for
+      example a large, heavily fragmented file), the summary's allocated total still
+      includes all extents; a multi-GB file may simply appear once with its total.
 
 ## 4. Cleanup helper checks
 
@@ -148,8 +158,8 @@ sandbox that silently removes the privilege.
       and read one real file through the original path.
 - [ ] Reopen the affected apps with the user and confirm they start. JetBrains IDEs
       may spend time reindexing; caches may redownload.
-- [ ] If possible, run the final elevated WizTree scan on the same scope and compare
-      before/after using the same metric.
+- [ ] If possible, run one final elevated scan with the same launcher (`C_after.csv`)
+      and compare before/after using the same metric.
 - [ ] State what was **not** touched and what needs separate approval (restore
       points, Windows component cleanup, app uninstalls, built-in storage cleanup).
 - [ ] Warn the user not to remove or rename the offload root while junctions use it.

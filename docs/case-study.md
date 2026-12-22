@@ -2,13 +2,13 @@
 
 **English** | [简体中文](case-study.zh-CN.md)
 
-This is the anonymised run that motivated the skill. Capacity values use the
-Windows/WizTree 1024-based display. Paths use environment-variable patterns rather
-than a real user name. The figures are observations from one machine, not guarantees.
+This is the anonymised run that motivated the skill. Capacity values use the Windows
+1024-based display. Paths use environment-variable patterns rather than a real user
+name. The figures are observations from one machine, not guarantees.
 
 ## Starting point
 
-- First full WizTree scan: C: used **323.27 GB**, free **42.25 GB** of 365.52 GB.
+- First full scan: C: used **323.27 GB**, free **42.25 GB** of 365.52 GB.
 - `%LOCALAPPDATA%` allocated: **77.45 GB** across about **1.02 million files**.
 - Largest `Local` children: Programs 8.60 GB, npm-cache 6.14 GB, WSL disk 5.10 GB,
   Microsoft 5.09 GB, Temp 4.93 GB, Doubao 4.82 GB, JetBrains 3.99 GB, Qianwen 3.71 GB.
@@ -21,13 +21,13 @@ than a real user name. The figures are observations from one machine, not guaran
 
 ## Scanning: elevated versus not
 
-The first exploratory scan of `%LOCALAPPDATA%` was non-elevated and took 74 s. A
-non-elevated full C: scan took 140 s. The later elevated WizTree MFT scan (UAC accepted
-by the user, `/admin=1`) took **56 s** for the whole C: drive. This is why the skill
-requires Administrator rights for every WizTree file-tree scan and has no silent
+The first exploratory directory walk of `%LOCALAPPDATA%` was non-elevated and took
+74 s. A non-elevated full C: directory walk took 140 s. The later elevated NTFS MFT
+scan (UAC accepted by the user) took **56 s** for the whole C: drive. This is why the
+skill requires Administrator rights for its NTFS `$MFT` scan and has no silent
 non-admin fallback.
 
-The non-admin full report accounted for ~298.8 GB allocated. The actual used space
+The directory-walk report accounted for ~298.8 GB allocated. The actual used space
 was ~323.3 GB. An elevated read-only rescan surfaced the protected areas: `System
 Volume Information` 7.26 GB, `Program Files\WindowsApps` 10.52 GB, `$MFT` 3.65 GB and
 other NTFS metadata, plus system-managed portions of `Windows`, `Program Files` and
@@ -69,7 +69,7 @@ personal documents and Windows components were not touched.
 ## Approved migrations
 
 After separate confirmation, six directories were copied to a non-C: offload root,
-verified, switched by junction and only then removed from C::
+verified, switched by a junction and only then removed from C::
 
 | Directory | Data | Files |
 |---|---:|---:|
@@ -97,7 +97,7 @@ Things that mattered:
   rerunning the verified migration succeeded. The helper therefore treats an existing
   target as a resumable copy and never force-closes an app.
 
-## Final state
+## Final state of the cleanup
 
 - C: used **253.55 GB**, free **111.97 GB**.
 - `%LOCALAPPDATA%` allocated **40.38 GB** (down from 77.45 GB) and **569,203 files**
@@ -105,5 +105,35 @@ Things that mattered:
 - Work was judged by both its item logs and `Get-PSDrive`; the pre/post numbers are
   reported with their measurement times, not as a single conflated "freed" number.
 
+## Validation of the bundled Python MFT scanner
+
+The project now ships its own read-only scanner (`ntfs_mft_scan.py`). It was validated
+on the same C: volume after the cleanup and compared with an independent baseline
+measurement taken immediately afterwards.
+
+- The scanner parsed 3,827,456 MFT slots covering the whole MFT (3.92 GB of MFT data).
+  It produced **2,052,645 file records** and **543,172 directory records**.
+- Its root **AllocatedSize** was 270,716,796,928 bytes. The baseline reported
+  270,720,602,112 bytes: a difference of **-3,805,184 bytes (-0.0014%)**. All top-level
+  directories matched within about 57 MiB and the top 60 allocated directory paths
+  overlapped **60/60**.
+- On the test machine the scan took about 35 s, directory roll-up about 3 s, and CSV
+  writing about 19 s (about **57 s total**). The earlier native scanner took about 41 s
+  for its CSV.
+- The baseline reported **2,135,435 files** and a logical total of 286.04 GB; this
+  scanner reports 2,052,645 file records and 268.06 GB of logical size. The difference
+  is mainly hard-link aliases: the baseline lists more names for the same physical
+  record, while this scanner emits one primary path per record and counts allocated
+  space once. It also explains why per-directory attribution differs in a few
+  hard-link-heavy Windows directories (`WinSxS` vs `System32`/`DriverStore`) even
+  though the total is correct.
+- The scanner parses `$ATTRIBUTE_LIST` extension records (including extra `$DATA`
+  extents and `$FILE_NAME` in extension records), named `$DATA` streams such as
+  `$UsnJrnl:$J`, and applies NTFS update-sequence fixups. The final validation reported
+  zero parse errors and zero unresolved/orphan directory records. Four metadata-style
+  records had no name or data; they are reported as `unresolved_nameless_records` and
+  are not counted as files.
+
 The scripts in this repository encode these lessons. The actual scan CSVs and cleanup
 logs stayed on the operator's machine and are not part of this project.
+*** End Patch
